@@ -1,0 +1,38 @@
+name: Repository checks
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check changes and run detected tests
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE" ]]; then git diff --check "$BASE"...HEAD; fi
+          if [[ -f package-lock.json ]]; then
+            npm ci
+            npm run lint --if-present
+            npm run test --if-present
+            npm run build --if-present
+          elif [[ -f package.json ]]; then
+            npm install --no-package-lock
+            npm run test --if-present
+          fi
+          if [[ -f requirements.txt ]]; then pip install -r requirements.txt; fi
+          if git ls-files '*.py' | grep -q .; then
+            git ls-files -z '*.py' | xargs -0 python -m py_compile
+            if git ls-files | grep -Eq '(^|/)(test_.*|.*_test)\.py$'; then
+              pip install pytest
+              python -m pytest
+            fi
+          fi
+          if [[ -f go.mod ]]; then go test ./...; fi
+          if [[ -f Cargo.toml ]]; then cargo test; fi
+          if [[ -f pom.xml ]]; then mvn -B test; fi
